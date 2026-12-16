@@ -6,7 +6,29 @@ let s=initial(), started=false, step=0, audio=null, sound=false, toastTimer;
 try{const raw=localStorage.getItem(key);if(raw){s=parseSave(raw);started=true;}}catch{}
 function save(){try{localStorage.setItem(key,JSON.stringify(s));$('save-indicator').textContent='已自动保存';}catch{$('save-indicator').textContent='本地存档不可用，请导出';}}
 function toast(t){$('toast').textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',3400);}
-function chime(notes=[330,440]){if(!sound)return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();void audio.resume();notes.forEach((f,i)=>{const osc=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.17;osc.type='sine';osc.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.11,t+.06);g.gain.exponentialRampToValueAtTime(.001,t+.43);osc.connect(g).connect(audio.destination);osc.start(t);osc.stop(t+.45);});}catch{}}
+function chime(notes=[330,440]){if(!sound)return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state!=='running')void audio.resume().catch(()=>{});notes.forEach((f,i)=>{const osc=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.17;osc.type='sine';osc.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.11,t+.06);g.gain.exponentialRampToValueAtTime(.001,t+.43);osc.connect(g).connect(audio.destination);osc.start(t);osc.stop(t+.45);});}catch{}}
+const music=$('soundtrack');
+let audioRequest=0;
+function paintSound(){
+ const on=sound && !music.paused && !music.ended;
+ const b=$('sound'), action=on?'关闭背景音乐':'开启背景音乐';
+ b.textContent=on?'关闭音乐':'开启音乐';b.setAttribute('aria-label',action);b.title=action;b.setAttribute('aria-pressed',String(on));
+}
+for(const event of ['playing','pause','ended','error'])music.addEventListener(event,paintSound);
+async function toggleMusic(){
+ const request=++audioRequest;
+ if(sound&&!music.paused){sound=false;music.pause();paintSound();toast('背景音乐已关闭');return;}
+ sound=true;
+ try{
+  // Call the native media element directly within the tap, before any await.
+  await music.play();
+  if(request!==audioRequest)return;
+  paintSound();toast('正在播放：窗边练习曲');
+ }catch{
+  if(request!==audioRequest)return;
+  sound=false;paintSound();toast('音乐没能播放，请再点一次开启音乐');
+ }
+}
 function move(state){if(state===s)return;s=state;save();draw(true);}
 function draw(focus=false){
  const d=days[s.day], chapter=chapters[Math.floor(s.day/7)]; $('scene').dataset.phase=s.phase;$('scene').dataset.weather=/晴|阳|歇|雾/.test(d.weather)?'clear':'rain'; $('scene').dataset.chapter=chapter.art; $('chapter-en').textContent=chapter.en; $('chapter-name').textContent=chapter.name;
@@ -58,7 +80,7 @@ function tune(id){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
  const id=b.dataset.do;
- if(b.id==='sound'){sound=!sound;b.textContent=sound?'声音开':'声音关';b.setAttribute('aria-pressed',String(sound));chime();return;}
+ if(b.id==='sound'){void toggleMusic();return;}
  if(b.id==='journal'||id==='book')return book();
  if(b.id==='keepsakes'||id==='keepsakes')return collection();
  if(id==='letter')return show('给正在打开这封信的你','<p class="speech">愿你也有一扇不用急着推开的门。有些日子可以不赶路，有些雨可以等它自己停。</p><p>如果雨没有停，也没关系。桌上有茶，旁边那把椅子是留给你的。</p><div class="bar"><button class="primary" data-do="dismiss">把信收好</button></div>');
