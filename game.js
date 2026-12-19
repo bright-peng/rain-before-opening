@@ -1,8 +1,8 @@
 import {days, people,RENT,chapters,keepsakes} from './story.js';
-import {initial, rentStatus, available,play,next,ending,ends,parseSave} from './core.js';
+import {initial, rentStatus, available,introLines,introIndex,advanceIntro,earlyCloseChoice,play,next,ending,ends,parseSave} from './core.js';
 const $=id=>document.getElementById(id), key='rain-before-opening:chapter1:v1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let s=initial(), started=false, step=0, audio=null, sound=false, toastTimer;
+let s=initial(), started=false, audio=null, sound=false, toastTimer;
 try{const raw=localStorage.getItem(key);if(raw){s=parseSave(raw);started=true;}}catch{}
 function save(){try{localStorage.setItem(key,JSON.stringify(s));$('save-indicator').textContent='已自动保存';}catch{$('save-indicator').textContent='本地存档不可用，请导出';}}
 function toast(t){$('toast').textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',3400);}
@@ -29,7 +29,7 @@ async function toggleMusic(){
   sound=false;paintSound();toast('音乐没能播放，请再点一次开启音乐');
  }
 }
-function move(state){if(state===s)return;s=state;save();draw(true);}
+function move(state,focus=true){if(state===s)return;s=state;save();draw(focus);}
 function draw(focus=false){
  const d=days[s.day], chapter=chapters[Math.floor(s.day/7)]; $('scene').dataset.phase=s.phase;$('scene').dataset.weather=/晴|阳|歇|雾/.test(d.weather)?'clear':'rain'; $('scene').dataset.chapter=chapter.art; $('chapter-en').textContent=chapter.en; $('chapter-name').textContent=chapter.name;
  $('scene-weather').textContent=started?'第 '+(s.day+1)+' / '+days.length+' 日 · '+d.weather:'临江旧街 · 雨季';
@@ -38,7 +38,7 @@ function draw(focus=false){
  if(!started){
  html='<div class="hero"><p class="eyebrow">序幕 · 一张续租通知</p><h2>七天，把这盏灯留下来。</h2><p>有些故事不必赶着看完。这是一间可以晚一点再关门的小店。<br><br>你回到临江旧街，接手外婆留下的修理铺。抽屉里有一叠没取走的委托，账上只剩六十五块。外头开始落雨，有人在敲门。</p><img class="itemart" alt="旧木壳收音机" src="./assets/radio.svg"><div class="bar"><button class="primary" data-do="start">推开店门</button><small class="note">三章 · 二十一个游戏日 · 无需等待</small></div></div>';
  } else if(s.phase==='intro'){
- const lines=[...(d.variant?d.variant(s):[]),...d.lines], [speaker,line]=lines[step]||lines[0],p=people[speaker];
+ const lines=introLines(s),step=introIndex(s), [speaker,line]=lines[step],p=people[speaker];
  html='<p class="eyebrow">第 '+(s.day+1)+' 日 · 开店</p><h2>'+d.title+'</h2><img class="itemart" alt="" src="./assets/'+d.object+'.svg"><div class="person"><span class="avatar" aria-hidden="true">'+p[1]+'</span><div><strong>'+p[0]+'</strong><small>'+p[2]+'</small></div></div><p class="speech">'+line+'</p><div class="bar"><button class="primary" data-do="line">'+(step+1<lines.length?'继续对话':'查看今日委托')+'</button><span class="note">'+(step+1)+' / '+lines.length+'</span></div>';
  } else if(s.phase==='work'){
  const open=d.actions.filter(a=>available(s,a));
@@ -95,16 +95,24 @@ document.addEventListener('click',e=>{
  if(b.dataset.tune){if(Number($('frequency').value)!==92.6){toast('还是有杂音。刻痕在 92.6。');return;};close();chime([294,392,494,587]);return move(play(s,b.dataset.tune));}
  if(b.dataset.end){chime([261.6,329.6,392]);return move(ending(s,b.dataset.end));}
  if(id==='start'){started=true;save();chime();draw(true);}
- if(id==='line'){const d=days[s.day],count=d.lines.length+(d.variant?d.variant(s).length:0);step++;if(step>=count){step=0;move(next(s));}else draw();}
- if(id==='closeDay'||id==='tomorrow'){step=0;chime();move(next(s));}
+ if(id==='line'){
+  const restoreFocus=document.activeElement===b, after=advanceIntro(s);
+  move(after,after.phase!=='intro');
+  if(after.phase==='intro'&&restoreFocus)$('panel').querySelector('[data-do="line"]')?.focus({preventScroll:true});
+ }
+ if(id==='closeDay'&&earlyCloseChoice(s)){
+  return show('今天要提前打烊吗？','<p>还有 '+s.time+' 格工时可以接委托。现在结账，剩余工时不会留到明天。</p><div class="bar"><button class="primary" data-do="dismiss" autofocus>再看看委托</button><button data-do="confirmClose">今天就打烊</button></div>');
+ }
+ if(id==='confirmClose'){if(s.phase!=='work')return;close();chime();return move(next(s));}
+ if(id==='closeDay'||id==='tomorrow'){chime();move(next(s));}
  if(id==='dismiss')close();
  if(id==='new')show('重新开始？','<p>这会覆盖现有进度。如果想保留，请先导出。</p><div class="bar"><button class="primary" data-do="newConfirm">确认重开</button><button data-do="dismiss">取消</button></div>');
- if(id==='newConfirm'){s=initial();step=0;started=true;close();save();draw(true);}
+ if(id==='newConfirm'){s=initial();started=true;close();save();draw(true);}
  if(id==='export'){const u=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='rain-before-opening-save.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);}
  if(id==='import')$('import').click();
 });
 $('import').addEventListener('change',async e=>{
  const file=e.target.files?.[0]; e.target.value='';if(!file)return;
- try{if(file.size>80000)throw Error('存档文件太大');const imported=parseSave(await file.text());show('导入这份存档？','<p>第 '+(imported.day+1)+' 日，现金 ¥'+imported.cash+'。导入会替换当前进度。</p><div class="bar"><button id="apply-import" class="primary">替换进度</button><button data-do="dismiss">取消</button></div>');$('apply-import').onclick=()=>{s=imported;step=0;started=true;close();save();draw(true);toast('存档已导入');};}catch(err){toast(err instanceof SyntaxError?'无法读取这个 JSON 文件':err.message);}
+ try{if(file.size>80000)throw Error('存档文件太大');const imported=parseSave(await file.text());show('导入这份存档？','<p>第 '+(imported.day+1)+' 日，现金 ¥'+imported.cash+'。导入会替换当前进度。</p><div class="bar"><button id="apply-import" class="primary">替换进度</button><button data-do="dismiss">取消</button></div>');$('apply-import').onclick=()=>{s=imported;started=true;close();save();draw(true);toast('存档已导入');};}catch(err){toast(err instanceof SyntaxError?'无法读取这个 JSON 文件':err.message);}
 });
 draw();

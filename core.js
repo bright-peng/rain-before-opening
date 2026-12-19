@@ -11,6 +11,21 @@ export function available(s,a){
  if(a.id==='broadcast'&&s.flags.broadcast)return false;
  return true;
 }
+export function introLines(s){
+ const day=days[s.day];
+ return [...(day.variant?day.variant(s):[]),...day.lines];
+}
+export function introIndex(s){
+ return Number.isInteger(s.introStep)&&s.introStep>=0&&s.introStep<introLines(s).length?s.introStep:0;
+}
+export function advanceIntro(s){
+ if(s.phase!=='intro')return s;
+ const step=introIndex(s)+1;
+ return step<introLines(s).length?{...s,introStep:step}:next(s);
+}
+export function earlyCloseChoice(s){
+ return s.phase==='work'&&days[s.day].actions.some(a=>available(s,a));
+}
 export function play(s,id){
  const a=days[s.day].actions.find(a=>a.id===id);
  if(!available(s,a))return s;
@@ -19,13 +34,13 @@ export function play(s,id){
  flags:{...s.flags,...flags},used:[...s.used,id],notes:[...s.notes,{day:s.day,text:a.reply}]};
 }
 export function next(s){
- if(s.phase==='intro')return {...s,phase:'work'};
+ if(s.phase==='intro')return {...s,introStep:0,phase:'work'};
  if(s.phase==='work')return {...s,phase:'night'};
- if(s.phase==='chapter'||(s.phase==='end'&&s.day===6))return {...s,day:s.day+1,phase:'intro',ending:null,time:3,used:[]};
+ if(s.phase==='chapter'||(s.phase==='end'&&s.day===6))return {...s,day:s.day+1,phase:'intro',introStep:0,ending:null,time:3,used:[]};
  if(s.phase!=='night')return s;
  if(s.day===days.length-1)return {...s,phase:'decision'};
  if(s.day===6||s.day===13)return {...s,phase:'chapter'};
- return {...s,day:s.day+1,phase:'intro',time:3,used:[]};
+ return {...s,day:s.day+1,phase:'intro',introStep:0,time:3,used:[]};
 }
 export const ends={
  stay:['留灯','你把续租款推过去。换上新纸的价目表还没干透，周伯已经坐在门口那张木凳上。以后照样有些东西修不好，有些人照样晚一点才来。你把门开到半扇，刚好让晨风进来。'],
@@ -38,12 +53,15 @@ export function ending(s,id){
 }
 export function parseSave(raw){
  if(typeof raw!=='string'||raw.length>80000)throw Error('存档文件太大或格式不对');
- const s=JSON.parse(raw), bad=()=>{throw Error('这不是有效的首章存档')}, int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+ const s=JSON.parse(raw), bad=()=>{throw Error('这不是有效的修理铺存档')}, int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
  if(!s||s.v!==1||!int(s.day,0,days.length-1)||!int(s.cash,0,6000)||!int(s.time,0,3)||!int(s.trust,0,90)||!int(s.team,0,50))bad();
  if(!['intro','work','night','chapter','decision','end'].includes(s.phase)||(['decision','end'].includes(s.phase)&&s.day!==6&&s.day!==days.length-1)||(s.phase==='chapter'&&![6,13].includes(s.day)))bad();
  if(s.phase==='end'?!Object.hasOwn(ends,s.ending):s.ending!==null)bad();
  if(!s.flags||typeof s.flags!=='object'||Array.isArray(s.flags)||Object.entries(s.flags).some(([k,v])=>!flagKeys.includes(k)||v!==1))bad();
  if(!Array.isArray(s.used)||new Set(s.used).size!==s.used.length||s.used.some(id=>!days[s.day].actions.some(a=>a.id===id)))bad();
  if(!Array.isArray(s.notes)||s.notes.length>63||s.notes.some(n=>!n||!int(n.day,0,s.day)||typeof n.text!=='string'||n.text.length>250))bad();
+ // 旧存档没有对话游标；损坏或已越界的游标退回本日开头。
+ if(Object.hasOwn(s,'introStep'))s.introStep=s.phase==='intro'?introIndex(s):0;
+ if(s.phase==='work'&&s.used.length&&!s.notes.some(n=>n.day===s.day))bad();
  return s;
 }
