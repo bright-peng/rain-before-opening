@@ -1,8 +1,20 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initial,available,play,next,ending,parseSave} from '../core.js';
+import {initial,rentStatus,available,play,next,ending,parseSave} from '../core.js';
 import {days,RENT} from '../story.js';
 const path=p=>{let s=initial(); for(const ids of p){s=next(s);for(const id of ids){assert.ok(available(s,days[s.day].actions.find(a=>a.id===id)),id);s=play(s,id);}s=next(next(s));if(s.phase==='chapter')s=next(s);}return s;};
+test('rent and radio choices follow the ledger',()=>{
+ const s=path([['day1rush','keys'],['day2rush','fuse'],['delivery','day3rush']]);
+ assert.equal(s.cash,490);
+ assert.deepEqual(rentStatus({...s,cash:359}),['续租还差','¥1']);
+ assert.deepEqual(rentStatus({...s,cash:360}),['已够续租','尚未付款']);
+ const day=next(path([['teach'],[]]));
+ for(const id of ['pair','broadcast']){
+  const result=parseSave(JSON.stringify(play(day,id)));
+  assert.equal(!!result.flags.radioPair,id==='pair');
+  assert.equal(play(result,id==='pair'?'broadcast':'pair'),result);
+ }
+});
 test('cash path supports paid renewal, and missed radio does not block progress',()=>{
  const s=path([['day1rush','keys'],['day2rush','fuse'],['delivery','day3rush'],['repairTape','stamp'],['day5rush','spring'],['delivery6','frame'],['finaljob','stool'],...Array.from({length:14},()=>[])]);
  assert.equal(s.phase,'decision');assert.ok(!s.flags.broadcast);assert.equal(ending(s,'stay').cash,s.cash-RENT);

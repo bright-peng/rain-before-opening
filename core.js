@@ -1,6 +1,10 @@
 import {days,RENT} from './story.js';
 export const initial=()=>({v:1,day:0,phase:'intro',cash:65,time:3,trust:0,team:0,flags:{},used:[],notes:[],ending:null});
 const flagKeys=[...new Set(days.flatMap(d=>d.actions.flatMap(a=>Object.keys(a.change))).filter(k=>k!=='trust'&&k!=='team'))];
+export function rentStatus(s){
+ if(s.phase==='end')return ['店铺去向',ends[s.ending][0]];
+ return s.cash>=RENT?['已够续租','尚未付款']:['续租还差','¥'+(RENT-s.cash)];
+}
 export function available(s,a){
  if(!a||s.phase!=='work'||s.used.includes(a.id)||s.time<a.cost||s.cash+a.cash<0)return false;
  if(a.id==='pair'&&(s.team<1||s.flags.broadcast))return false;
